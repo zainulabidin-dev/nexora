@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { TRANSPORT } from '../lib/socket.js';
 
 export default function JoinScreen({ status, error, onJoin }) {
   const [displayName, setDisplayName] = useState('');
@@ -13,7 +14,7 @@ export default function JoinScreen({ status, error, onJoin }) {
     <main className="join">
       <div className="join__grid" aria-hidden="true" />
       <section className="join__panel" aria-labelledby="join-heading">
-        <p className="eyebrow">React · Node · Socket.io</p>
+        <p className="eyebrow">{TRANSPORT === 'polling' ? 'React · Node · Live demo (polling)' : 'React · Node · Socket.io'}</p>
         <h1 id="join-heading" className="join__title">
           NEXORA
         </h1>
@@ -40,7 +41,7 @@ export default function JoinScreen({ status, error, onJoin }) {
             {error}
           </p>
         ) : (
-          <p className="join__hint">Pick a name, join a room, and start talking instantly. No account needed for the demo.</p>
+          <p className="join__hint">Pick a name, join a room, and start talking. No account needed for the demo.{TRANSPORT === 'polling' ? ' This hosted demo refreshes every ~2 seconds and demo data may reset.' : ''}</p>
         )}
       </section>
     </main>

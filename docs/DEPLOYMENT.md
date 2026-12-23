@@ -1,37 +1,46 @@
 # Deploying NEXORA
 
-## Recommended: Vercel client + Render/Railway server
+## Live demo: single-service Vercel (free, no card)
 
-### 1. Server (Render or Railway)
+The whole app deploys as one Vercel project from the repo root:
 
-- Root directory: `server`
-- Build command: `npm install`
-- Start command: `npm start`
-- Environment variables:
-  - `CLIENT_ORIGIN` = your Vercel client URL (e.g. `https://nexora.vercel.app`)
-  - `MONGODB_URI` = MongoDB Atlas connection string (recommended so history persists; omit for in-memory demo)
-  - `PORT` is provided by the host automatically.
+- `vercel.json` installs root + client dependencies, builds the client to
+  `client/dist`, rewrites `/api/*` to the serverless function and everything
+  else to the SPA.
+- `api/index.js` runs the same Express app as the local server as a single
+  function, so the browser talks to `/api` on the same origin.
+- Serverless functions cannot hold a persistent Socket.io connection, so the
+  production client polls the REST API every ~2 seconds (presence heartbeat,
+  rooms, message history, typing). The UI labels this honestly as
+  **"Live demo (polling)"** — two browser tabs genuinely exchange messages,
+  presence and typing, just not over WebSocket.
+- Without `MONGODB_URI`, the seeded in-memory demo store is used: demo rooms
+  re-seed on cold starts and messages may reset between invocations. Set
+  `MONGODB_URI` in Vercel project settings to persist rooms/messages.
+- The deployment's own production/preview origins are allowed for CORS
+  automatically; `CLIENT_ORIGIN` is only needed for extra origins.
 
-Verify after deploy: open `https://<server-host>/api/health` — it should return `{"ok":true,...}`.
+Verify after deploy: `https://<deployment>/api/health` should return
+`{"ok":true,"transport":"polling",...}`.
 
-### 2. Client (Vercel)
+## Full real-time: persistent server (Socket.io)
 
-- Root directory: `client`
-- Framework preset: Vite
-- Build command: `npm run build`, output directory: `dist`
-- Environment variable:
-  - `VITE_SERVER_URL` = your deployed server URL (e.g. `https://nexora-server.onrender.com`)
+For true WebSocket real-time, run the server on any persistent Node host
+(Render/Railway/VPS) and point the client at it:
 
-Redeploy the client after setting `VITE_SERVER_URL` (Vite bakes env vars at build time).
+- Server: root directory `server`, build `npm install`, start `npm start`,
+  env `CLIENT_ORIGIN` = client URL, optional `MONGODB_URI`.
+- Client: build with `VITE_SERVER_URL` = the server URL. When set, the
+  client uses Socket.io instead of polling, with no code change.
 
-### 3. Smoke test
+Local development uses this mode by default (server on :4000, client :5173).
 
-1. Open the client URL in two browsers/profiles with different display names.
-2. Confirm presence list shows both users.
-3. Send messages in General; confirm instant delivery, timestamps and typing indicator.
+## Smoke test
+
+1. Open the live URL in two browsers/profiles with different display names.
+2. Confirm presence shows both users and the badge reads "Live demo (polling)".
+3. Send messages in General; confirm delivery within ~2 seconds and the
+   typing indicator appears.
 4. Create a room; confirm it appears for the other user.
-5. Refresh; confirm history loads (persistent only with `MONGODB_URI` set).
-
-## Single-service option
-
-Serve the built client from the Express server: run `npm run build` in `client/`, copy `client/dist` into a `public/` folder the server serves statically, and set `CLIENT_ORIGIN` to the same origin. This keeps one deployment but couples client releases to server restarts; the split deployment above is preferred for the portfolio demo.
+5. Note: history persists only while the function stays warm (or with
+   `MONGODB_URI` set).

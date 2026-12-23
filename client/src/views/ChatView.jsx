@@ -17,6 +17,7 @@ export default function ChatView({ chat }) {
     typingUsers,
     unreadByRoom,
     loadingRoom,
+    transport,
     error,
     openRoom,
     createRoom,
@@ -64,8 +65,8 @@ export default function ChatView({ chat }) {
             <h1>{activeRoom ? `# ${activeRoom.name}` : 'Choose a room'}</h1>
             <p>{activeRoom?.topic || 'Pick a room on the left, or create a new one.'}</p>
           </div>
-          <span className="live-badge">
-            <span className="presence-dot" aria-hidden="true" /> Live
+          <span className="live-badge" title={transport === 'polling' ? 'Messages refresh every ~2 seconds on this serverless demo; demo data may reset.' : 'Connected over WebSocket.'}>
+            <span className="presence-dot" aria-hidden="true" /> {transport === 'polling' ? 'Live demo (polling)' : 'Live'}
           </span>
         </header>
 
@@ -81,7 +82,7 @@ export default function ChatView({ chat }) {
           ) : (
             <div className="empty-state">
               <p className="empty-state__title">Welcome to NEXORA, {name}.</p>
-              <p>Open General to see real-time messaging, presence and typing indicators in action.</p>
+              <p>Open General to see messaging, presence and typing indicators in action.{transport === 'polling' ? ' This hosted demo refreshes every ~2 seconds and demo data may reset.' : ''}</p>
             </div>
           )}
         </section>

@@ -10,7 +10,7 @@ NEXORA is a real-time communication platform built by [Zain Ul Abidin](https://z
 
 - **Instant join** — display name only, no account needed for the demo
 - **Public rooms** — seeded General, Announcements and Dev Talk, plus create-your-own rooms with topics
-- **Real-time messaging** — Socket.io rooms with per-room message history and timestamps
+- **Real-time messaging** — Socket.io rooms with per-room message history and timestamps (local/self-hosted); the hosted Vercel demo uses honest ~2s REST polling, labelled "Live demo (polling)" in the UI
 - **Typing indicators** — see who is typing, live
 - **Online presence** — who is online and how many people are in each room
 - **Unread counts** — badges on rooms you are not currently viewing
@@ -46,6 +46,8 @@ nexora/
 │   │   ├── middleware/      # 404 + error handling
 │   │   └── utils/           # validation and slug helpers
 │   └── tests/               # unit + socket integration tests
+├── api/                     # Vercel serverless entry (Express app as a function)
+├── vercel.json              # single-service build + rewrites
 └── docs/                    # architecture and deployment notes
 ```
 
@@ -84,7 +86,7 @@ Client (`client/.env`):
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `VITE_SERVER_URL` | `http://localhost:4000` | Deployed server URL in production |
+| `VITE_SERVER_URL` | _(unset)_ | Persistent Socket.io server URL; unset in production = same-origin REST polling demo |
 
 ## Tests and build
 
@@ -96,7 +98,7 @@ npm run build   # production client build
 
 ## Deployment
 
-Client on Vercel + server on Render/Railway (or any Node host) is the recommended split; a single-service option is documented too. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+Single-service on Vercel: the React client is served statically and the Express API runs as a serverless function (`api/index.js`) on the same origin. Serverless cannot hold a persistent Socket.io connection, so production uses ~2s REST polling for messages/presence/typing (labelled in the UI); Socket.io remains the transport for local/self-hosted runs, or production with `VITE_SERVER_URL` pointing at a persistent server. Without `MONGODB_URI` the hosted demo uses the seeded in-memory store and data may reset on cold starts. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Author
 
