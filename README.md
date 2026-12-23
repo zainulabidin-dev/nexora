@@ -4,7 +4,15 @@
 
 NEXORA is a real-time communication platform built by [Zain Ul Abidin](https://zain-studio-omega.vercel.app) with React, Node.js, Express and Socket.io. Join with a display name, hop into public rooms, create your own, and message instantly — with live presence, typing indicators, per-room history and unread counts.
 
-<!-- Screenshots: add after production deploy (join screen, room chat, mobile view). -->
+## Screenshots
+
+![Desktop](docs/screenshots/desktop-main.png)
+
+![Feature view](docs/screenshots/desktop-feature.png)
+
+![Mobile](docs/screenshots/mobile-main.png)
+
+
 
 ## Features
 
