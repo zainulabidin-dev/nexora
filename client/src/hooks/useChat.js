@@ -248,6 +248,13 @@ export function useChat() {
     socketRef.current?.emit(typing ? 'typing:start' : 'typing:stop', { roomId });
   }, []);
 
+  /** REST message search; works in both socket and polling transports. */
+  const searchMessages = useCallback(async (query, roomId = null) => {
+    const params = new URLSearchParams({ q: query });
+    if (roomId) params.set('roomId', roomId);
+    return apiFetch(`/api/messages/search?${params.toString()}`);
+  }, []);
+
   const activeRoom = useMemo(() => rooms.find((room) => room.id === activeRoomId) || null, [rooms, activeRoomId]);
   const messages = messagesByRoom[activeRoomId] || [];
   const typingUsers = (typingByRoom[activeRoomId] || []).filter((typer) => typer !== name);
@@ -270,5 +277,6 @@ export function useChat() {
     createRoom,
     sendMessage,
     setTyping,
+    searchMessages,
   };
 }

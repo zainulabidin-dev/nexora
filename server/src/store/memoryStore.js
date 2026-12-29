@@ -48,6 +48,23 @@ export class MemoryStore {
     return list.slice(-limit);
   }
 
+  /** Case-insensitive substring search over message text and author. Newest first. */
+  async searchMessages(query, { roomId = null, limit = 20 } = {}) {
+    const needle = query.toLowerCase();
+    const matches = [];
+    for (const [id, list] of this.messages) {
+      if (roomId && id !== roomId) continue;
+      for (const message of list) {
+        if (message.text.toLowerCase().includes(needle) || message.author.toLowerCase().includes(needle)) {
+          matches.push(message);
+        }
+      }
+    }
+    return matches
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, limit);
+  }
+
   async addMessage({ roomId, author, text }) {
     const message = {
       id: randomUUID(),

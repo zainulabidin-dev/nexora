@@ -4,6 +4,7 @@ import PresenceList from '../components/PresenceList.jsx';
 import MessageList from '../components/MessageList.jsx';
 import MessageComposer from '../components/MessageComposer.jsx';
 import TypingIndicator from '../components/TypingIndicator.jsx';
+import MessageSearch from '../components/MessageSearch.jsx';
 
 export default function ChatView({ chat }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -23,6 +24,7 @@ export default function ChatView({ chat }) {
     createRoom,
     sendMessage,
     setTyping,
+    searchMessages,
   } = chat;
 
   function handleOpenRoom(roomId) {
@@ -37,7 +39,7 @@ export default function ChatView({ chat }) {
           <p className="eyebrow">Real-time platform</p>
           <p className="sidebar__logo">NEXORA</p>
           <p className="sidebar__user">
-            Signed in as <strong>{name}</strong>
+            Joined as <strong>{name}</strong> (display name only, no account)
           </p>
         </header>
         <RoomList
@@ -47,10 +49,11 @@ export default function ChatView({ chat }) {
           onOpenRoom={handleOpenRoom}
           onCreateRoom={createRoom}
         />
+        <MessageSearch activeRoom={activeRoom} onSearch={searchMessages} onOpenRoom={handleOpenRoom} />
         <PresenceList presence={presence} currentName={name} />
       </aside>
 
-      <main className="chat__main">
+      <main className="chat__main" id="main-content" tabIndex={-1}>
         <header className="chat__header">
           <button
             type="button"

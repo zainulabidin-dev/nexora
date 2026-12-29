@@ -29,6 +29,10 @@ const SEED_ROOMS = [
   { _id: 'dev-talk', name: 'Dev Talk', topic: 'Code, architecture and shipping ideas.', createdBy: 'NEXORA' },
 ];
 
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function toRoom(doc) {
   return {
     id: doc._id,
@@ -83,6 +87,15 @@ export class MongoStore {
   async listMessages(roomId, limit = 100) {
     const messages = await Message.find({ roomId }).sort({ createdAt: -1 }).limit(limit).lean();
     return messages.reverse().map(toMessage);
+  }
+
+  /** Case-insensitive substring search over message text and author. Newest first. */
+  async searchMessages(query, { roomId = null, limit = 20 } = {}) {
+    const pattern = new RegExp(escapeRegExp(query), 'i');
+    const filter = { $or: [{ text: pattern }, { author: pattern }] };
+    if (roomId) filter.roomId = roomId;
+    const messages = await Message.find(filter).sort({ createdAt: -1 }).limit(limit).lean();
+    return messages.map(toMessage);
   }
 
   async addMessage({ roomId, author, text }) {

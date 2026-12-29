@@ -1,4 +1,4 @@
-import { validateDisplayName, validateMessageInput, validateRoomInput } from '../utils/validation.js';
+import { parseSearchLimit, validateDisplayName, validateMessageInput, validateRoomInput, validateSearchQuery } from '../utils/validation.js';
 
 /** Business logic for rooms, messages and presence — transport-agnostic. */
 export class ChatService {
@@ -114,6 +114,37 @@ export class ChatService {
     if (!room) return { ok: false, error: 'Room not found.' };
     const messages = await this.store.listMessages(roomId);
     return { ok: true, value: { room, messages } };
+  }
+
+  /**
+   * Search message text/author across all rooms, or one room when roomId
+   * is given. Results are newest-first and carry their room name so the
+   * client can label and jump to each hit. Demo rooms are public and join
+   * is display-name only, so search is intentionally unauthenticated like
+   * the rest of the demo API.
+   */
+  async searchMessages(rawQuery, { roomId = null, limit } = {}) {
+    const result = validateSearchQuery(rawQuery);
+    if (!result.ok) return result;
+    const scopedRoomId = typeof roomId === 'string' && roomId.trim() ? roomId.trim() : null;
+    if (scopedRoomId && !(await this.store.getRoom(scopedRoomId))) {
+      return { ok: false, error: 'Room not found.' };
+    }
+    const pageSize = parseSearchLimit(limit);
+    const [matches, rooms] = await Promise.all([
+      this.store.searchMessages(result.value, { roomId: scopedRoomId, limit: pageSize }),
+      this.store.listRooms(),
+    ]);
+    const roomNames = new Map(rooms.map((room) => [room.id, room.name]));
+    return {
+      ok: true,
+      value: {
+        query: result.value,
+        roomId: scopedRoomId,
+        limit: pageSize,
+        results: matches.map((message) => ({ ...message, roomName: roomNames.get(message.roomId) || message.roomId })),
+      },
+    };
   }
 
   async postMessage(input, author) {

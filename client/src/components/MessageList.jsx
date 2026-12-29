@@ -5,7 +5,8 @@ export default function MessageList({ messages, currentName, loading }) {
   const endRef = useRef(null);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    endRef.current?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'end' });
   }, [messages.length]);
 
   if (loading) return <p className="empty-note empty-note--center">Loading conversation…</p>;

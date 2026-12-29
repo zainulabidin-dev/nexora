@@ -4,15 +4,7 @@
 
 NEXORA is a real-time communication platform built by [Zain Ul Abidin](https://zain-studio-omega.vercel.app) with React, Node.js, Express and Socket.io. Join with a display name, hop into public rooms, create your own, and message instantly — with live presence, typing indicators, per-room history and unread counts.
 
-## Screenshots
-
-![Desktop](docs/screenshots/desktop-main.png)
-
-![Feature view](docs/screenshots/desktop-feature.png)
-
-![Mobile](docs/screenshots/mobile-main.png)
-
-
+<!-- Screenshots: add after production deploy (join screen, room chat, mobile view). -->
 
 ## Features
 
@@ -22,7 +14,8 @@ NEXORA is a real-time communication platform built by [Zain Ul Abidin](https://z
 - **Typing indicators** — see who is typing, live
 - **Online presence** — who is online and how many people are in each room
 - **Unread counts** — badges on rooms you are not currently viewing
-- **Responsive premium UI** — deep-green/orange Swiss-grid editorial design, accessible labels, loading/empty/error states
+- **Message search** — search message text or author across all rooms (or just the open room) via `GET /api/messages/search?q=…[&roomId=…][&limit=…]`; newest first, matches highlighted, click a result to open its room. Works in both Socket.io and polling modes
+- **Responsive premium UI** — deep-green/orange Swiss-grid editorial design, skip link, visible focus states, `prefers-reduced-motion` support, accessible labels, loading/empty/error states, SEO/Open Graph/Twitter meta
 - **Runs anywhere** — in-memory store for zero-setup demos; set `MONGODB_URI` to persist rooms and messages in MongoDB through the same repository interface
 
 ## Stack
@@ -39,7 +32,7 @@ NEXORA is a real-time communication platform built by [Zain Ul Abidin](https://z
 nexora/
 ├── client/                  # React + Vite frontend
 │   └── src/
-│       ├── components/      # JoinScreen, RoomList, PresenceList, MessageList, MessageComposer, TypingIndicator
+│       ├── components/      # JoinScreen, RoomList, PresenceList, MessageList, MessageComposer, TypingIndicator, MessageSearch
 │       ├── views/           # ChatView (layout)
 │       ├── hooks/           # useChat — socket lifecycle + chat state
 │       ├── lib/             # socket factory, formatting helpers
@@ -47,7 +40,7 @@ nexora/
 ├── server/                  # Node + Express + Socket.io backend
 │   ├── src/
 │   │   ├── config/          # environment config
-│   │   ├── routes/          # REST: /api/health, /api/rooms, /api/rooms/:id/messages
+│   │   ├── routes/          # REST: /api/health, /api/rooms, /api/rooms/:id/messages, /api/messages/search
 │   │   ├── socket/          # Socket.io event handlers
 │   │   ├── services/        # ChatService business logic (transport-agnostic)
 │   │   ├── store/           # repository layer: memoryStore + mongoStore
@@ -60,6 +53,20 @@ nexora/
 ```
 
 The server separates transport (REST + Socket.io), business logic (`ChatService`) and persistence (repository interface with in-memory and MongoDB implementations), so storage can change without touching chat logic. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## REST API
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/health` | Service, store mode and transport (`socket` or labelled polling demo) |
+| `GET /api/rooms` | Rooms with online/message counts + presence |
+| `POST /api/rooms` | Create a room (`name`, `topic`, `createdBy` display name) |
+| `GET /api/rooms/:roomId/messages` | Room history + typing + presence |
+| `POST /api/rooms/:roomId/messages` | Post a message (`author` display name, `text`) |
+| `GET /api/messages/search?q=…&roomId=…&limit=…` | Search text/author, newest first; `q` ≥ 2 chars, `limit` clamped 1–50 (default 20); 400 on short query, 404 on unknown room |
+| `POST /api/presence` / `POST /api/typing` | Polling-mode heartbeat and typing state |
+
+Join is display-name only — there are no accounts or authentication in this demo, and search covers the same public demo rooms anyone can open.
 
 ## Local setup
 

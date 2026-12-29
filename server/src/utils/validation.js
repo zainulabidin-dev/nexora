@@ -3,6 +3,7 @@ export const LIMITS = {
   roomName: 48,
   roomTopic: 120,
   message: 2000,
+  searchQuery: 100,
 };
 
 export function cleanText(value, maxLength) {
@@ -35,6 +36,19 @@ export function validateRoomInput(input = {}) {
   if (name.length < 2) return { ok: false, error: 'Room name must be at least 2 characters.' };
   if (!slugify(name)) return { ok: false, error: 'Room name must contain letters or numbers.' };
   return { ok: true, value: { name, topic } };
+}
+
+export function validateSearchQuery(value) {
+  const query = cleanText(value, LIMITS.searchQuery);
+  if (query.length < 2) return { ok: false, error: 'Search query must be at least 2 characters.' };
+  return { ok: true, value: query };
+}
+
+/** Clamp a requested search page size to a safe 1-50 range (default 20). */
+export function parseSearchLimit(value) {
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isFinite(parsed)) return 20;
+  return Math.min(50, Math.max(1, parsed));
 }
 
 export function validateMessageInput(input = {}) {

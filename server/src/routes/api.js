@@ -73,6 +73,23 @@ export function createApiRouter({ chatService, storeMode, transport = 'socket' }
     }
   });
 
+  // Message search: GET /api/messages/search?q=hello[&roomId=general][&limit=20]
+  router.get('/messages/search', async (req, res, next) => {
+    try {
+      const result = await chatService.searchMessages(req.query.q, {
+        roomId: req.query.roomId,
+        limit: req.query.limit,
+      });
+      if (!result.ok) {
+        const status = result.error === 'Room not found.' ? 404 : 400;
+        return res.status(status).json({ error: result.error });
+      }
+      res.json({ ...result.value, count: result.value.results.length });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.get('/presence', (req, res) => {
     res.json({ presence: chatService.listPresence() });
   });
