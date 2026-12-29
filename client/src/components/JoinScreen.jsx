@@ -13,7 +13,7 @@ export default function JoinScreen({ status, error, onJoin }) {
   return (
     <main className="join" id="main-content" tabIndex={-1}>
       <div className="join__grid" aria-hidden="true" />
-      <section className="join__panel" data-tilt="5" aria-labelledby="join-heading">
+      <section className="join__panel" aria-labelledby="join-heading">
         <p className="eyebrow">{TRANSPORT === 'polling' ? 'React · Node · Live demo (polling)' : 'React · Node · Socket.io'}</p>
         <h1 id="join-heading" className="join__title">
           NEXORA

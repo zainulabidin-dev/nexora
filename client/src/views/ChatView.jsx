@@ -83,7 +83,7 @@ export default function ChatView({ chat }) {
           {activeRoom ? (
             <MessageList messages={messages} currentName={name} loading={loadingRoom} />
           ) : (
-            <div className="empty-state">
+            <div className="empty-state" data-tilt="4">
               <p className="empty-state__title">Welcome to NEXORA, {name}.</p>
               <p>Open General to see messaging, presence and typing indicators in action.{transport === 'polling' ? ' This hosted demo refreshes every ~2 seconds and demo data may reset.' : ''}</p>
             </div>
