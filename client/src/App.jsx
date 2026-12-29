@@ -1,9 +1,11 @@
 import { useChat } from './hooks/useChat.js';
+import { useTilt } from './hooks/useTilt.js';
 import JoinScreen from './components/JoinScreen.jsx';
 import ChatView from './views/ChatView.jsx';
 
 export default function App() {
   const chat = useChat();
+  useTilt();
 
   return (
     <>

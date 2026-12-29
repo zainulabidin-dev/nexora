@@ -15,7 +15,7 @@ NEXORA is a real-time communication platform built by [Zain Ul Abidin](https://z
 - **Online presence** — who is online and how many people are in each room
 - **Unread counts** — badges on rooms you are not currently viewing
 - **Message search** — search message text or author across all rooms (or just the open room) via `GET /api/messages/search?q=…[&roomId=…][&limit=…]`; newest first, matches highlighted, click a result to open its room. Works in both Socket.io and polling modes
-- **Responsive premium UI** — deep-green/orange Swiss-grid editorial design, skip link, visible focus states, `prefers-reduced-motion` support, accessible labels, loading/empty/error states, SEO/Open Graph/Twitter meta
+- **Responsive premium UI** — "Aurora Signal" obsidian-glass design: CSS 3D pointer tilt on the join panel, aurora-orb/grid parallax layers, shine/pulse micro-interactions, skip link, visible focus states, `prefers-reduced-motion` support (tilt/parallax fully disabled), accessible labels, loading/empty/error states, SEO/Open Graph/Twitter meta
 - **Runs anywhere** — in-memory store for zero-setup demos; set `MONGODB_URI` to persist rooms and messages in MongoDB through the same repository interface
 
 ## Stack
