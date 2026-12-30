@@ -1,9 +1,12 @@
-export default function TypingIndicator({ typingUsers }) {
-  if (typingUsers.length === 0) return <p className="typing" aria-hidden="true" />;
+export default function TypingIndicator({ typingUsers = [] }) {
+  if (!typingUsers.length) return <p className="typing" aria-hidden="true" />;
+  const names = typingUsers.map((user) => user.displayName || user.name).filter(Boolean);
   const label =
-    typingUsers.length === 1
-      ? `${typingUsers[0]} is typing…`
-      : `${typingUsers.slice(0, 2).join(' and ')} are typing…`;
+    names.length === 1
+      ? `${names[0]} is typing`
+      : names.length === 2
+        ? `${names[0]} and ${names[1]} are typing`
+        : `${names[0]} and ${names.length - 1} others are typing`;
   return (
     <p className="typing" role="status">
       <span className="typing__dots" aria-hidden="true">

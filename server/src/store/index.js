@@ -2,8 +2,8 @@ import { MemoryStore } from './memoryStore.js';
 import { MongoStore } from './mongoStore.js';
 
 /**
- * Repository factory. Uses MongoDB when MONGODB_URI is set,
- * otherwise the in-memory store so demos run with no database.
+ * Repository factory. MongoDB is the persistent store. Memory mode is an
+ * explicitly labelled demo/test fallback and resets on restart.
  */
 export async function createStore({ mongoUri = '' } = {}) {
   if (mongoUri) {

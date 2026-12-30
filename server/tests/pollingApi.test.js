@@ -1,115 +1,83 @@
+// Polling transport tests (the Vercel/serverless mode): the same
+// authenticated REST API carries presence heartbeats, typing, unread
+// counts and messages without a persistent socket.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import { MemoryStore } from '../src/store/memoryStore.js';
-import { ChatService } from '../src/services/chatService.js';
-import { createApp } from '../src/app.js';
+import { startTestServer } from './helpers/harness.js';
 
-// REST polling transport used by the serverless (Vercel) deployment:
-// two independent "tabs" exchange messages, presence and typing over HTTP.
 let server;
-let base;
+let alice;
+let bob;
+let roomId;
 
 before(async () => {
-  const store = new MemoryStore();
-  await store.init();
-  const app = createApp({
-    chatService: new ChatService(store),
-    storeMode: 'memory',
-    clientOrigins: ['http://localhost:5173'],
-    transport: 'polling',
-  });
-  server = createServer(app);
-  await new Promise((resolve) => server.listen(0, resolve));
-  base = `http://127.0.0.1:${server.address().port}`;
+  server = await startTestServer({ transport: 'polling' });
+  alice = await server.newUser({ displayName: 'Alice Polling' });
+  bob = await server.newUser({ displayName: 'Bob Polling' });
+  roomId = (await alice.post('/api/rooms', { name: 'Polling Room' })).body.conversation.id;
+  await bob.post(`/api/rooms/${roomId}/join`, {});
 });
 
 after(() => server.close());
 
-async function call(path, options = {}) {
-  const response = await fetch(`${base}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
-  });
-  return { status: response.status, body: await response.json() };
-}
-
-test('health reports polling transport and demo store', async () => {
-  const { status, body } = await call('/api/health');
-  assert.equal(status, 200);
-  assert.equal(body.ok, true);
-  assert.equal(body.transport, 'polling');
-  assert.equal(body.demo, true);
+test('health and /me label the polling transport honestly', async () => {
+  const health = await server.client().get('/api/health');
+  assert.equal(health.body.transport, 'polling');
+  assert.equal(health.body.realtime, 'polling');
+  assert.equal(health.body.demo, true);
+  const me = await alice.get('/api/auth/me');
+  assert.equal(me.body.transport, 'polling');
+  assert.equal(me.body.demo, true);
 });
 
-test('presence heartbeat registers both tabs and lists seed rooms', async () => {
-  const a = await call('/api/presence', {
-    method: 'POST',
-    body: JSON.stringify({ sessionId: 'tab-a', name: 'Zain', roomId: 'general' }),
-  });
+test('presence heartbeat registers both users and returns conversations', async () => {
+  const a = await alice.post('/api/presence', { conversationId: roomId });
   assert.equal(a.status, 200);
-  assert.equal(a.body.rooms.length, 3);
-  const b = await call('/api/presence', {
-    method: 'POST',
-    body: JSON.stringify({ sessionId: 'tab-b', name: 'Ayesha', roomId: 'general' }),
-  });
-  assert.deepEqual(b.body.presence.map((u) => u.name).sort(), ['Ayesha', 'Zain']);
-  const general = b.body.rooms.find((r) => r.id === 'general');
-  assert.equal(general.onlineCount, 2);
-  assert.equal(general.messageCount, 0);
+  assert.ok(a.body.presence.some((p) => p.id === alice.user.id));
+  assert.ok(Array.isArray(a.body.conversations));
+  assert.equal(a.body.transport, 'polling');
+
+  const b = await bob.post('/api/presence', { conversationId: roomId });
+  const ids = b.body.presence.map((p) => p.id);
+  assert.ok(ids.includes(alice.user.id) && ids.includes(bob.user.id));
+  const room = b.body.conversations.find((c) => c.id === roomId);
+  assert.equal(room.onlineCount, 2);
+
+  // Heartbeat requires auth like everything else.
+  assert.equal((await server.client().post('/api/presence', {})).status, 401);
 });
 
-test('message posted by one tab is fetched by the other', async () => {
-  const posted = await call('/api/rooms/general/messages', {
-    method: 'POST',
-    body: JSON.stringify({ author: 'Zain', text: 'Hello from tab A' }),
-  });
-  assert.equal(posted.status, 201);
-  assert.equal(posted.body.message.author, 'Zain');
-  const history = await call('/api/rooms/general/messages');
-  assert.equal(history.status, 200);
-  assert.deepEqual(history.body.messages.map((m) => m.text), ['Hello from tab A']);
-  const rooms = await call('/api/rooms');
-  assert.equal(rooms.body.rooms.find((r) => r.id === 'general').messageCount, 1);
+test('two polling clients exchange messages and unread counts', async () => {
+  await alice.sendMessage(roomId, 'hello over polling');
+  // Bob's next heartbeat surfaces the unread badge without a socket.
+  const heartbeat = await bob.post('/api/presence', { conversationId: null });
+  const room = heartbeat.body.conversations.find((c) => c.id === roomId);
+  assert.equal(room.unreadCount, 1);
+  assert.equal(room.lastMessagePreview, 'hello over polling');
+
+  const history = await bob.get(`/api/conversations/${roomId}/messages`);
+  assert.ok(history.body.messages.some((m) => m.text === 'hello over polling'));
+  await bob.post(`/api/conversations/${roomId}/read`, {});
+  const afterRead = await bob.post('/api/presence', {});
+  assert.equal(afterRead.body.conversations.find((c) => c.id === roomId).unreadCount, 0);
 });
 
-test('typing indicator is visible to the other tab and clears', async () => {
-  await call('/api/typing', {
-    method: 'POST',
-    body: JSON.stringify({ sessionId: 'tab-a', name: 'Zain', roomId: 'general', typing: true }),
-  });
-  const during = await call('/api/rooms/general/messages');
-  assert.deepEqual(during.body.typing, ['Zain']);
-  await call('/api/typing', {
-    method: 'POST',
-    body: JSON.stringify({ sessionId: 'tab-a', name: 'Zain', roomId: 'general', typing: false }),
-  });
-  const afterStop = await call('/api/rooms/general/messages');
+test('typing over REST is visible to the other client and clears', async () => {
+  const on = await alice.post('/api/typing', { conversationId: roomId, typing: true });
+  assert.equal(on.status, 200);
+  assert.ok(on.body.typing.some((t) => t.userId === alice.user.id));
+
+  const during = await bob.get(`/api/conversations/${roomId}/messages`);
+  assert.ok(during.body.typing.some((t) => t.userId === alice.user.id && t.displayName === 'Alice Polling'));
+  // The typer does not see themselves.
+  const ownView = await alice.get(`/api/conversations/${roomId}/messages`);
+  assert.ok(!ownView.body.typing.some((t) => t.userId === alice.user.id));
+
+  await alice.post('/api/typing', { conversationId: roomId, typing: false });
+  const afterStop = await bob.get(`/api/conversations/${roomId}/messages`);
   assert.deepEqual(afterStop.body.typing, []);
-});
 
-test('create room over REST, then post into it', async () => {
-  const created = await call('/api/rooms', {
-    method: 'POST',
-    body: JSON.stringify({ name: 'Polling Room', topic: 'REST only', createdBy: 'Zain' }),
-  });
-  assert.equal(created.status, 201);
-  assert.equal(created.body.room.id, 'polling-room');
-  const posted = await call('/api/rooms/polling-room/messages', {
-    method: 'POST',
-    body: JSON.stringify({ author: 'Ayesha', text: 'Works over polling' }),
-  });
-  assert.equal(posted.status, 201);
-});
-
-test('validation errors are honest HTTP errors', async () => {
-  assert.equal((await call('/api/rooms/nope/messages')).status, 404);
-  assert.equal(
-    (await call('/api/rooms/general/messages', { method: 'POST', body: JSON.stringify({ author: 'Zain', text: '  ' }) })).status,
-    400,
-  );
-  assert.equal(
-    (await call('/api/presence', { method: 'POST', body: JSON.stringify({ name: 'Zain' }) })).status,
-    400,
-  );
+  // Typing in a conversation you have not joined is refused.
+  const carol = await server.newUser({ displayName: 'Carol Polling' });
+  assert.equal((await carol.post('/api/typing', { conversationId: roomId, typing: true })).status, 403);
 });
