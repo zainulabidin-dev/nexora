@@ -32,6 +32,15 @@ export default function ChatView({ chat }) {
     setSidebarOpen(false);
   }
 
+  function handleQuickStart(roomName, topic) {
+    const existing = rooms.find((room) => room.name.toLowerCase() === roomName.toLowerCase());
+    if (existing) handleOpenRoom(existing.id);
+    else {
+      createRoom(roomName, topic);
+      setSidebarOpen(false);
+    }
+  }
+
   return (
     <div className="chat">
       <aside className={`sidebar${sidebarOpen ? ' sidebar--open' : ''}`} aria-label="Rooms and people">
@@ -83,9 +92,29 @@ export default function ChatView({ chat }) {
           {activeRoom ? (
             <MessageList messages={messages} currentName={name} loading={loadingRoom} />
           ) : (
-            <div className="empty-state" data-tilt="4">
-              <p className="empty-state__title">Welcome to NEXORA, {name}.</p>
-              <p>Open General to see messaging, presence and typing indicators in action.{transport === 'polling' ? ' This hosted demo refreshes every ~2 seconds and demo data may reset.' : ''}</p>
+            <div className="welcome-state" data-tilt="4">
+              <div className="welcome-state__mark" aria-hidden="true">N</div>
+              <p className="eyebrow">Your workspace is ready</p>
+              <h2>Welcome, {name}.</h2>
+              <p className="welcome-state__lede">Pick a room to join the conversation, or create a space for the next idea.</p>
+              <div className="welcome-state__rooms">
+                {rooms.slice(0, 3).map((room) => (
+                  <button key={room.id} type="button" onClick={() => handleOpenRoom(room.id)}>
+                    <span className="welcome-state__hash" aria-hidden="true">#</span>
+                    <span><strong>{room.name}</strong><small>{room.topic || 'Open conversation'} · {room.onlineCount} online</small></span>
+                    <span aria-hidden="true">↗</span>
+                  </button>
+                ))}
+              </div>
+              <div className="welcome-state__actions">
+                <button type="button" onClick={() => handleQuickStart('Project Planning', 'Ideas, milestones and next steps.')}>Start project planning</button>
+                <button type="button" onClick={() => handleQuickStart('Design Critique', 'Share work and give constructive feedback.')}>Open design critique</button>
+              </div>
+              <p className="welcome-state__note">
+                {transport === 'polling'
+                  ? 'Hosted demo uses two-second polling. Presence and demo messages may reset on a server restart.'
+                  : 'Connected over WebSocket. Messages and live presence update as your team collaborates.'}
+              </p>
             </div>
           )}
         </section>
