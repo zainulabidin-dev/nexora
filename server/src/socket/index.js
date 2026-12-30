@@ -1,77 +1,65 @@
 import { Server } from 'socket.io';
-
-function fail(socket, error) {
-  socket.emit('error:notice', { error });
-}
+import { AUTH_COOKIE, parseCookies } from '../middleware/auth.js';
 
 export function attachSocket(httpServer, { chatService, clientOrigins }) {
   const io = new Server(httpServer, {
-    cors: { origin: clientOrigins, methods: ['GET', 'POST'] },
+    cors: { origin: clientOrigins, methods: ['GET', 'POST'], credentials: true },
   });
 
-  async function broadcastRooms() {
-    io.emit('rooms:list', await chatService.listRooms());
-  }
+  chatService.on('event', ({ type, conversationId, userIds, payload }) => {
+    if (conversationId) io.to(`conversation:${conversationId}`).emit(type, payload);
+    for (const userId of userIds || []) io.to(`user:${userId}`).emit(type, payload);
+    if (!conversationId && !userIds?.length && type === 'presence:update') io.emit(type, payload);
+  });
 
-  function broadcastPresence() {
-    io.emit('presence:list', chatService.listPresence());
-  }
+  io.use(async (socket, next) => {
+    try {
+      const cookies = parseCookies(socket.handshake.headers.cookie || '');
+      const user = await chatService.userFromToken(cookies[AUTH_COOKIE]);
+      if (!user) return next(new Error('Sign in to continue.'));
+      socket.data.user = user;
+      return next();
+    } catch (error) {
+      return next(error);
+    }
+  });
 
-  io.on('connection', (socket) => {
-    socket.on('user:join', async (payload = {}) => {
-      const result = chatService.joinPresence(socket.id, payload.name);
-      if (!result.ok) return fail(socket, result.error);
-      socket.data.name = result.value.name;
-      socket.emit('session:ready', { name: result.value.name });
-      socket.emit('rooms:list', await chatService.listRooms());
-      broadcastPresence();
-      await broadcastRooms();
-    });
+  io.on('connection', async (socket) => {
+    const user = socket.data.user;
+    socket.join(`user:${user.id}`);
+    const memberships = await chatService.membershipsForUser(user.id);
+    for (const membership of memberships) socket.join(`conversation:${membership.conversationId}`);
+    chatService.socketConnected(user, socket.id);
+    socket.emit('session:ready', { userId: user.id, presence: chatService.listPresence() });
 
-    socket.on('room:create', async (payload = {}) => {
-      if (!socket.data.name) return fail(socket, 'Join with a display name first.');
-      const result = await chatService.createRoom(payload, socket.data.name);
-      if (!result.ok) return fail(socket, result.error);
-      io.emit('room:created', result.value);
-      await broadcastRooms();
-      socket.emit('room:created:ack', result.value);
-    });
-
-    socket.on('room:join', async (payload = {}) => {
-      if (!socket.data.name) return fail(socket, 'Join with a display name first.');
-      const history = await chatService.getRoomHistory(payload.roomId);
-      if (!history.ok) return fail(socket, history.error);
-      for (const joined of socket.rooms) {
-        if (joined !== socket.id) socket.leave(joined);
+    socket.on('conversation:join', async (payload = {}, ack) => {
+      try {
+        await chatService.requireConversation(payload.conversationId, user, { memberOnly: true });
+        socket.join(`conversation:${payload.conversationId}`);
+        ack?.({ ok: true });
+      } catch (error) {
+        ack?.({ ok: false, error: error.message });
       }
-      socket.join(payload.roomId);
-      chatService.setUserRoom(socket.id, payload.roomId);
-      socket.emit('room:history', history.value);
-      broadcastPresence();
-      await broadcastRooms();
     });
 
-    socket.on('message:send', async (payload = {}) => {
-      if (!socket.data.name) return fail(socket, 'Join with a display name first.');
-      const result = await chatService.postMessage(payload, socket.data.name);
-      if (!result.ok) return fail(socket, result.error);
-      io.to(result.value.roomId).emit('message:new', result.value);
+    socket.on('typing:start', async (payload = {}) => {
+      try {
+        await chatService.setTyping(user, payload.conversationId, true);
+      } catch {
+        // Typing is best-effort; REST remains the source of truth.
+      }
     });
 
-    socket.on('typing:start', (payload = {}) => {
-      if (!socket.data.name || !payload.roomId) return;
-      socket.to(payload.roomId).emit('typing:update', { roomId: payload.roomId, name: socket.data.name, typing: true });
+    socket.on('typing:stop', async (payload = {}) => {
+      try {
+        await chatService.setTyping(user, payload.conversationId, false);
+      } catch {
+        // Ignore stale typing events.
+      }
     });
 
-    socket.on('typing:stop', (payload = {}) => {
-      if (!socket.data.name || !payload.roomId) return;
-      socket.to(payload.roomId).emit('typing:update', { roomId: payload.roomId, name: socket.data.name, typing: false });
-    });
-
-    socket.on('disconnect', async () => {
-      chatService.leavePresence(socket.id);
-      broadcastPresence();
-      await broadcastRooms();
+    socket.on('disconnect', () => {
+      chatService.socketDisconnected(user.id, socket.id);
     });
   });
 

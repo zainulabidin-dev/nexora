@@ -1,80 +1,76 @@
-import { randomUUID } from 'node:crypto';
-import { slugify } from '../utils/validation.js';
+import { cloneDoc, matchesFilter, sortDocs } from '../repositories/filter.js';
 
-const SEED_ROOMS = [
-  { id: 'general', name: 'General', topic: 'Everyday conversation for everyone.' },
-  { id: 'announcements', name: 'Announcements', topic: 'Product updates and important notices.' },
-  { id: 'dev-talk', name: 'Dev Talk', topic: 'Code, architecture and shipping ideas.' },
-];
+const COLLECTIONS = ['users', 'conversations', 'memberships', 'messages', 'attachments'];
 
 /**
- * In-memory repository. Implements the same interface as the MongoDB
- * repository so the app runs demo-ready with zero database setup.
- * Data resets when the server restarts.
+ * In-memory repository with the same document primitives as MongoStore.
+ * This is a clearly labelled demo/test store: data resets on restart.
  */
 export class MemoryStore {
   constructor() {
-    this.rooms = new Map();
-    this.messages = new Map();
-    for (const room of SEED_ROOMS) {
-      this.rooms.set(room.id, { ...room, createdBy: 'NEXORA', createdAt: new Date().toISOString() });
-      this.messages.set(room.id, []);
-    }
+    this.mode = 'memory';
+    this.data = Object.fromEntries(COLLECTIONS.map((name) => [name, new Map()]));
   }
 
   async init() {
     return this;
   }
 
-  async listRooms() {
-    return [...this.rooms.values()].sort((a, b) => a.name.localeCompare(b.name));
+  async close() {}
+
+  collection(name) {
+    const collection = this.data[name];
+    if (!collection) throw new Error(`Unknown collection: ${name}`);
+    return collection;
   }
 
-  async getRoom(roomId) {
-    return this.rooms.get(roomId) || null;
+  async get(collection, id) {
+    return cloneDoc(this.collection(collection).get(id) || null);
   }
 
-  async createRoom({ name, topic, createdBy }) {
-    let id = slugify(name);
-    if (this.rooms.has(id)) id = `${id}-${randomUUID().slice(0, 6)}`;
-    const room = { id, name, topic: topic || '', createdBy, createdAt: new Date().toISOString() };
-    this.rooms.set(id, room);
-    this.messages.set(id, []);
-    return room;
+  async findOne(collection, filter = {}) {
+    return cloneDoc([...this.collection(collection).values()].find((doc) => matchesFilter(doc, filter)) || null);
   }
 
-  async listMessages(roomId, limit = 100) {
-    const list = this.messages.get(roomId) || [];
-    return list.slice(-limit);
+  async find(collection, { filter = {}, sort = {}, limit = 0, skip = 0 } = {}) {
+    let docs = [...this.collection(collection).values()].filter((doc) => matchesFilter(doc, filter));
+    docs = sortDocs(docs, sort);
+    if (skip) docs = docs.slice(skip);
+    if (limit) docs = docs.slice(0, limit);
+    return docs.map(cloneDoc);
   }
 
-  /** Case-insensitive substring search over message text and author. Newest first. */
-  async searchMessages(query, { roomId = null, limit = 20 } = {}) {
-    const needle = query.toLowerCase();
-    const matches = [];
-    for (const [id, list] of this.messages) {
-      if (roomId && id !== roomId) continue;
-      for (const message of list) {
-        if (message.text.toLowerCase().includes(needle) || message.author.toLowerCase().includes(needle)) {
-          matches.push(message);
-        }
-      }
+  async count(collection, filter = {}) {
+    return [...this.collection(collection).values()].filter((doc) => matchesFilter(doc, filter)).length;
+  }
+
+  async insert(collection, doc) {
+    const map = this.collection(collection);
+    if (map.has(doc.id)) {
+      const error = new Error('Duplicate record.');
+      error.code = 11000;
+      throw error;
     }
-    return matches
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .slice(0, limit);
+    map.set(doc.id, cloneDoc(doc));
+    return cloneDoc(doc);
   }
 
-  async addMessage({ roomId, author, text }) {
-    const message = {
-      id: randomUUID(),
-      roomId,
-      author,
-      text,
-      createdAt: new Date().toISOString(),
-    };
-    if (!this.messages.has(roomId)) this.messages.set(roomId, []);
-    this.messages.get(roomId).push(message);
-    return message;
+  async insertIfAbsent(collection, doc) {
+    const existing = await this.get(collection, doc.id);
+    if (existing) return existing;
+    return this.insert(collection, doc);
+  }
+
+  async update(collection, id, patch) {
+    const map = this.collection(collection);
+    const existing = map.get(id);
+    if (!existing) return null;
+    const updated = { ...existing, ...patch, id, updatedAt: patch.updatedAt || new Date().toISOString() };
+    map.set(id, cloneDoc(updated));
+    return cloneDoc(updated);
+  }
+
+  async remove(collection, id) {
+    return this.collection(collection).delete(id);
   }
 }

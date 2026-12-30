@@ -1,23 +1,53 @@
+import { MessageCircle, ShieldCheck } from 'lucide-react';
 import { initials } from '../lib/format.js';
 
-export default function PresenceList({ presence, currentName }) {
+export default function PresenceList({
+  title = 'Members',
+  people = [],
+  currentUser,
+  onMessage,
+  emptyText = 'No people to show.',
+}) {
   return (
-    <section className="sidebar__section" aria-labelledby="presence-heading">
-      <h2 id="presence-heading">Online — {presence.length}</h2>
-      {presence.length === 0 ? (
-        <p className="empty-note">Nobody is online yet.</p>
+    <section className="people-list" aria-labelledby="people-heading">
+      <div className="section-head">
+        <h2 id="people-heading">{title}</h2>
+        <span className="count-pill">{people.length}</span>
+      </div>
+      {people.length === 0 ? (
+        <p className="empty-note">{emptyText}</p>
       ) : (
-        <ul className="presence-list">
-          {presence.map((user, index) => (
-            <li key={`${user.name}-${index}`} className="presence-item">
+        <ul>
+          {people.map((person) => (
+            <li key={person.id} className="person-row">
               <span className="avatar" aria-hidden="true">
-                {initials(user.name)}
+                {initials(person.displayName)}
+                <span className={`presence-dot ${person.online ? 'presence-dot--online' : ''}`} />
               </span>
-              <span className="presence-item__name">
-                {user.name}
-                {user.name === currentName ? ' (you)' : ''}
+              <span className="person-copy">
+                <strong>
+                  {person.displayName}
+                  {person.id === currentUser?.id ? ' (you)' : ''}
+                </strong>
+                <span>
+                  @{person.username}
+                  {person.memberRole ? ` · ${person.memberRole}` : ''}
+                  {person.role && person.role !== 'member' ? ` · ${person.role}` : ''}
+                </span>
               </span>
-              <span className="presence-dot" aria-label="online" />
+              {person.role !== 'member' && (
+                <ShieldCheck size={16} className="role-icon" aria-label={`${person.role} role`} />
+              )}
+              {onMessage && person.id !== currentUser?.id && (
+                <button
+                  type="button"
+                  className="icon-button"
+                  onClick={() => onMessage(person)}
+                  aria-label={`Message ${person.displayName}`}
+                >
+                  <MessageCircle size={18} />
+                </button>
+              )}
             </li>
           ))}
         </ul>
